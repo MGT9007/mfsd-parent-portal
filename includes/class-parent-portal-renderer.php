@@ -714,11 +714,8 @@ class MFSD_Parent_Portal_Renderer {
     private function render_personality_results($activity) {
         ?>
         <p style="margin:0!important;font-size:14px!important;color:#374151!important;">
-            <?php if (!empty($activity['mbti_type'])): ?>
-                MBTI type: <strong><?php echo esc_html($activity['mbti_type']); ?></strong>
-                <?php if (!empty($activity['disc_primary'])): ?>
-                    &nbsp;·&nbsp; DISC: <strong><?php echo esc_html($activity['disc_primary']); ?></strong>
-                <?php endif; ?>
+            <?php if (!empty($activity['character'])): // 5.2.0 (#18): character name and family, never the code or DISC ?>
+                Their character: <strong><?php echo esc_html($activity['character']); ?></strong>
             <?php else: ?>
                 Personality assessment complete
             <?php endif; ?>

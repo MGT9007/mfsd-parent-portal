@@ -646,6 +646,12 @@ class MFSD_Parent_Portal_Data {
         return $out;
     }
 
+    /** 5.2.0 (#18): "The Defender (Sentinel family)" from mfsd_get_personality_profile(); '' without one. Never the code. */
+    public static function character_line( ?array $profile ): string {
+        if ( ! $profile || empty( $profile['name'] ) || empty( $profile['family'] ) ) return '';
+        return $profile['name'] . ' (' . $profile['family'] . ' family)';
+    }
+
     private function get_personality_test_mbti_status($student_id, $week_num = 1) {
         $answers_table = $this->wpdb->prefix . 'mfsd_ptest_answers';
         $results_table = $this->wpdb->prefix . 'mfsd_ptest_results';
@@ -661,15 +667,9 @@ class MFSD_Parent_Portal_Data {
                 'progress'      => 12,
                 'progress_max'  => 12,
                 'progress_text' => 'Completed',
-                'mbti_type'     => $result->mbti_type,
+                // 5.2.0 (#18): the character by name and family only — no code, no DISC.
+                'character'     => self::character_line( function_exists( 'mfsd_get_personality_profile' ) ? mfsd_get_personality_profile( (int) $student_id ) : null ),
                 'ai_summary'    => $result->ai_summary,
-                'disc_scores'   => [
-                    'D' => $result->disc_d_score,
-                    'I' => $result->disc_i_score,
-                    'S' => $result->disc_s_score,
-                    'C' => $result->disc_c_score,
-                ],
-                'disc_primary' => $result->disc_primary,
             ];
         }
         $answer_count = $this->wpdb->get_var($this->wpdb->prepare(
