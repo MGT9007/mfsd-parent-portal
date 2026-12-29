@@ -87,6 +87,19 @@ class MFSD_Parent_Portal_Data {
                 'url'           => home_url('/my-future-self-foundation-course/week-3/week-3-rag/'),
                 'status_method' => 'get_weekly_rag_status',
             ],
+            // 5.3.0 (#20, #21): the Debate sits under the Wheel on the same page; the URL comes from the Wheel (no week in it).
+            'high_performance_wheel' => [
+                'name'        => 'High Performance Wheel',
+                'icon'        => '🎡',
+                'description' => 'What high performance means to them, and where they want to grow',
+                'url'         => function_exists('mfsd_hp_wheel_page_url') ? mfsd_hp_wheel_page_url() : home_url('/'),
+            ],
+            'high_performance_debate' => [
+                'name'        => 'High Performance Debate',
+                'icon'        => '🎯',
+                'description' => 'Debating high performance with Steve, then a 1% gain to work on',
+                'url'         => function_exists('mfsd_hp_wheel_page_url') ? mfsd_hp_wheel_page_url() : home_url('/'),
+            ],
             // Add new task slugs here as new tasks are built
         ];
     }
@@ -644,6 +657,82 @@ class MFSD_Parent_Portal_Data {
             }
         }
         return $out;
+    }
+
+    // ── High Performance Wheel and Debate (5.3.0, #20/#21). No default week argument (C12). ──
+
+    private function get_high_performance_wheel_status($student_id) {
+        $parent = $this->viewing_parent_id($student_id);
+        $a      = function_exists('mfsd_hp_wheel_completed_attempt') ? $this->hp_wheel_attempt((int) $student_id) : null;
+        $pred   = null;
+        if ($a && $parent && $a['status'] === 'completed' && $this->table_exists($this->wpdb->prefix . 'mfsd_hp_wheel_predictions')) {
+            $m = $this->wpdb->get_var($this->wpdb->prepare(
+                "SELECT matched FROM {$this->wpdb->prefix}mfsd_hp_wheel_predictions WHERE attempt_id = %d AND parent_id = %d", (int) $a['id'], $parent
+            ));
+            $pred = $m === null ? null : (int) $m;
+        }
+        return self::hp_wheel_status($a, (bool) $parent, $pred);
+    }
+
+    /** The child's course attempt, in progress or completed. */
+    private function hp_wheel_attempt(int $student_id): ?array {
+        $t = $this->wpdb->prefix . 'mfsd_hp_wheel_attempts';
+        if (!$this->table_exists($t)) return null;
+        $row = $this->wpdb->get_row($this->wpdb->prepare(
+            "SELECT id, opener, ranking_json, status FROM {$t} WHERE user_id = %d AND context = 'foundation' ORDER BY attempt_no DESC LIMIT 1", $student_id
+        ), ARRAY_A);
+        return $row ?: null;
+    }
+
+    private function get_high_performance_debate_status($student_id) {
+        $t = $this->wpdb->prefix . 'mfsd_hp_debate_attempts';
+        $w = $this->hp_wheel_attempt((int) $student_id);
+        if (!$w || !$this->table_exists($t)) return self::hp_debate_status(null);
+        $row = $this->wpdb->get_row($this->wpdb->prepare(
+            "SELECT prompts_json, answers_json, status FROM {$t} WHERE wheel_attempt_id = %d", (int) $w['id']
+        ), ARRAY_A);
+        $parent    = $this->viewing_parent_id($student_id);
+        $predicted = $parent && function_exists('mfsd_hp_wheel_parent_has_predicted') ? mfsd_hp_wheel_parent_has_predicted((int) $student_id, $parent) : false;
+        return self::hp_debate_status($row ?: null, (bool) $parent, $predicted);
+    }
+
+    /** $matched: this parent's score, or null when they haven't predicted (or a student is viewing). */
+    public static function hp_wheel_status(?array $a, bool $parent_viewing, ?int $matched): array {
+        if (!$a) return ['status' => 'not_started', 'progress' => 0, 'progress_max' => 3, 'progress_text' => 'Not started'];
+        if ($a['status'] !== 'completed') {
+            $ranked = json_decode((string) $a['ranking_json'], true);
+            return !empty($ranked)
+                ? ['status' => 'in_progress', 'progress' => 2, 'progress_max' => 3, 'progress_text' => 'Rating their top 4']
+                : ['status' => 'in_progress', 'progress' => 1, 'progress_max' => 3, 'progress_text' => 'Ranking'];
+        }
+        $out = ['status' => 'completed', 'progress' => 3, 'progress_max' => 3, 'progress_text' => 'Completed'];
+        if ($parent_viewing) {
+            if ($matched === null) {
+                $out['gated']         = true;
+                $out['progress_text'] = 'Completed · your prediction is waiting';
+            } else {
+                $out['progress_text'] = 'Completed · you guessed ' . $matched . ' of 4';
+            }
+        }
+        return $out;
+    }
+
+    /** A parent who hasn't predicted on the Wheel sees the Debate as gated (as the Wheel). */
+    public static function hp_debate_status(?array $d, bool $parent_viewing = false, bool $predicted = false): array {
+        if (!$d) return ['status' => 'not_started', 'progress' => 0, 'progress_max' => 3, 'progress_text' => 'Not started'];
+        if ($parent_viewing && !$predicted) {
+            $st = $d['status'] === 'completed' ? 'completed' : 'in_progress';
+            return ['status' => $st, 'progress' => $st === 'completed' ? 3 : 1, 'progress_max' => 3, 'gated' => true,
+                    'progress_text' => 'Make your prediction on the Wheel to follow the Debate'];
+        }
+        if ($d['status'] === 'completed') return ['status' => 'completed', 'progress' => 3, 'progress_max' => 3, 'progress_text' => 'Completed'];
+        $prompts = (array) json_decode((string) $d['prompts_json'], true);
+        $answers = (array) json_decode((string) $d['answers_json'], true);
+        $done    = count(array_filter($prompts, fn($p) => isset($answers[$p['prompt_key'] ?? ''])));
+        if ($prompts && $done >= count($prompts)) {
+            return ['status' => 'in_progress', 'progress' => 2, 'progress_max' => 3, 'progress_text' => 'Choosing their commitment'];
+        }
+        return ['status' => 'in_progress', 'progress' => 1, 'progress_max' => 3, 'progress_text' => 'Debating (' . $done . ' of ' . count($prompts) . ')'];
     }
 
     /** 5.2.0 (#18): "The Defender (Sentinel family)" from mfsd_get_personality_profile(); '' without one. Never the code. */
