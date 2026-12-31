@@ -102,6 +102,18 @@ class MFSD_Parent_Portal_Data {
             ],
             // Add new task slugs here as new tasks are built
         ];
+        // 5.5.0 (review S7): every RAG week up to 6 has its details, not just weeks 1–3.
+        for ($w = 4; $w <= 6; $w++) {
+            if (!isset($meta["rag_week_$w"])) {
+                $meta["rag_week_$w"] = [
+                    'name'          => 'Weekly Check-in',
+                    'icon'          => '🚦',
+                    'description'   => 'Red/Amber/Green weekly reflection',
+                    'url'           => home_url('/my-future-self-foundation-course/'), // the Task Order page address replaces this
+                    'status_method' => 'get_weekly_rag_status',
+                ];
+            }
+        }
         // 5.4.0 (#27 spec section 6): the Task Order's page addresses win; the URLs above are only fallbacks.
         if (function_exists('mfsd_get_task_page_urls')) {
             foreach (mfsd_get_task_page_urls() as $slug => $url) {
@@ -344,7 +356,8 @@ class MFSD_Parent_Portal_Data {
                     ?? 'get_' . str_replace('-', '_', $activity_key) . '_status';
 
                 if (method_exists($this, $method)) {
-                    $status_data         = $this->$method($student_id, $week_num);
+                    // 5.5.0 (#27): Who Am I is stored under its run (slug number), not the week it sits in.
+                    $status_data         = $this->$method($student_id, self::status_week($activity_key, (int) $week_num));
                     $status_data['info'] = $activity_info;
 
                     // task_progress is the source of truth for completion.
@@ -748,6 +761,20 @@ class MFSD_Parent_Portal_Data {
         return $profile['name'] . ' (' . $profile['family'] . ' family)';
     }
 
+    /**
+     * 5.5.0 (#27 spec section 6): the week to look a task's status up under. Who Am I stores answers and
+     * results under its run (personality_test_week_N → N), so moving it to week 2 must not hide them.
+     */
+    public static function status_week(string $slug, int $week): int {
+        // Who Am I: its run. A RAG: its own week (rag_week_N), wherever it sits (review S7).
+        return preg_match('/^(?:personality_test_week|rag_week)_(\d+)$/', $slug, $m) ? (int) $m[1] : $week;
+    }
+
+    /** rag_week_N for any N (5.5.0, review S7: weeks 4–6 get the RAG details and results too). */
+    public static function is_rag_slug(string $slug): bool {
+        return (bool) preg_match('/^rag_week_\d+$/', $slug);
+    }
+
     private function get_personality_test_mbti_status($student_id, $week_num = 1) {
         $answers_table = $this->wpdb->prefix . 'mfsd_ptest_answers';
         $results_table = $this->wpdb->prefix . 'mfsd_ptest_results';
@@ -812,7 +839,7 @@ class MFSD_Parent_Portal_Data {
         if (function_exists('mfsd_rag_week_stage')) {
             $stage = mfsd_rag_week_stage((int) $student_id, (int) $week_num);
             if (($stage['stage'] ?? '') === 'plan') {
-                $status = 'in_progress'; $count = max($count, $expected); $text = "Choosing next week's plan";
+                $status = 'in_progress'; $count = max($count, $expected); $text = $stage['label'] ?? "Choosing next week's plan"; // 5.5.0 (review S2): "from here" in the last week
             } elseif (($stage['stage'] ?? '') === 'completed') {
                 $status = 'completed'; $text = 'Completed';
             } elseif (($stage['stage'] ?? '') === 'in_progress') {

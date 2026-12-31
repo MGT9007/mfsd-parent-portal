@@ -600,6 +600,11 @@ class MFSD_Parent_Portal_Renderer {
     // =========================================================================
     private function render_activity_results($activity_key, $activity) {
         ob_start();
+        // 5.5.0 (review S7): every RAG week (rag_week_N), not just weeks 1–3.
+        if (MFSD_Parent_Portal_Data::is_rag_slug((string) $activity_key)) {
+            $this->render_rag_results($activity);
+            return ob_get_clean();
+        }
         switch ($activity_key) {
             case 'word_association':       $this->render_word_association_results($activity); break;
             case 'junk_jobs':              $this->render_junk_jobs_results($activity);        break;
