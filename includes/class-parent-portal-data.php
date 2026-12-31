@@ -304,11 +304,10 @@ class MFSD_Parent_Portal_Data {
     public function get_student_progress($student_id) {
         $progress = [];
 
-        // Always show at least 3 weeks; DB weeks with tasks are shown live,
+        // 5.6.0 (#27): show every course week (Course Manager length); weeks with tasks are live,
         // the rest are shown as coming soon.
         $db_weeks  = $this->get_available_weeks();
-        $all_weeks = array_unique(array_merge($db_weeks, [1, 2, 3]));
-        sort($all_weeks);
+        $all_weeks = self::weeks_to_show($db_weeks, $this->get_course_length());
 
         foreach ($all_weeks as $week_num) {
             $progress[$week_num]  = [];
@@ -768,6 +767,48 @@ class MFSD_Parent_Portal_Data {
     public static function status_week(string $slug, int $week): int {
         // Who Am I: its run. A RAG: its own week (rag_week_N), wherever it sits (review S7).
         return preg_match('/^(?:personality_test_week|rag_week)_(\d+)$/', $slug, $m) ? (int) $m[1] : $week;
+    }
+
+    /** 5.6.0 (#27): weeks 1..course length, plus any week that has tasks. */
+    public static function weeks_to_show(array $db_weeks, int $length): array {
+        $all = array_unique(array_merge(array_map('intval', $db_weeks), range(1, max(1, $length))));
+        sort($all);
+        return array_values($all);
+    }
+
+    /** 5.6.0 (#27): "Week N: title" from Course Manager's week titles; "Week N" when there's no title. */
+    public static function week_label(int $week, string $title): string {
+        /* Same rule as Quest Log's MFSD_Quest_Log_Weeks::week_label (review S4): a typed "Week N", "Week N: …"
+           or "Week N - …" prefix is replaced, never doubled. */
+        $title = trim((string) preg_replace('/(*UCP)^\s*week\s*\d+(?:\s*[\p{Pd}\x{2212}]\s*\d+(?=\s*(?:[:\p{Pd}\x{2212}]|$)))?\s*(?:[:\p{Pd}\x{2212}]\s*)?/iu', '', $title));
+        return $title === '' ? "Week {$week}" : "Week {$week}: {$title}";
+    }
+
+    /** 5.6.0 (#27 spec 3.8): the week to open — the first with an unfinished activity, else the last real one. */
+    public static function open_week(array $progress): int {
+        $last = 0;
+        foreach ($progress as $week => $activities) {
+            $real = array_filter((array) $activities, function ($a) { return !in_array($a['status'] ?? '', ['coming_soon', 'not_available'], true); });
+            if (!$real) continue;
+            $last = (int) $week;
+            foreach ($real as $a) if (($a['status'] ?? '') !== 'completed') return (int) $week;
+        }
+        return $last ?: 1;
+    }
+
+    /** 5.6.0: week titles for the active course (Course Manager → Task Order). */
+    public function get_week_titles(): array {
+        $course_id = $this->get_active_course_id();
+        return ($course_id && function_exists('mfsd_get_course_week_titles')) ? (array) mfsd_get_course_week_titles($course_id) : [];
+    }
+
+    /** 5.6.0: the active course's length in weeks (Course Manager), else 6. */
+    private function get_course_length(): int {
+        $course_id = $this->get_active_course_id();
+        if (!$course_id) return 6;
+        $t = $this->wpdb->prefix . 'mfsd_courses';
+        if (!$this->wpdb->get_results("SHOW COLUMNS FROM {$t} LIKE 'length_weeks'")) return 6;
+        return max(1, (int) $this->wpdb->get_var($this->wpdb->prepare("SELECT length_weeks FROM {$t} WHERE id = %d", $course_id)) ?: 6);
     }
 
     /** rag_week_N for any N (5.5.0, review S7: weeks 4–6 get the RAG details and results too). */

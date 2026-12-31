@@ -284,8 +284,13 @@ class MFSD_Parent_Portal_Renderer {
             <?php if ($this->viewer_role === 'parent') $this->render_commitments_panel((int) $student->student_user_id); ?>
 
             <div style="display:flex!important;flex-direction:column!important;gap:16px!important;">
+                <?php
+                // 5.6.0 (#27): titles from Course Manager; the child's current week opens, not always week 1.
+                $week_titles = $this->data->get_week_titles();
+                $open_week   = MFSD_Parent_Portal_Data::open_week($progress);
+                ?>
                 <?php foreach ($progress as $week_num => $week_progress): ?>
-                    <?php $this->render_week_section($week_num, $week_progress); ?>
+                    <?php $this->render_week_section($week_num, $week_progress, $week_titles[$week_num] ?? '', (int) $week_num === $open_week); ?>
                 <?php endforeach; ?>
             </div>
         </div>
@@ -372,11 +377,9 @@ class MFSD_Parent_Portal_Renderer {
     // =========================================================================
     // WEEK SECTION
     // =========================================================================
-    private function render_week_section($week_num, $week_progress) {
-        $week_names         = [1 => 'Week 1: Self Awareness & the Solution Lens', 2 => 'Week 2: Interest, barriers and turning dreams into plans', 3 => 'Week 3: High performance success beliefs & future direction'];
-        $week_name          = $week_names[$week_num] ?? "Week {$week_num}";
+    private function render_week_section($week_num, $week_progress, $week_title = '', $expanded = false) {
+        $week_name          = MFSD_Parent_Portal_Data::week_label((int) $week_num, (string) $week_title); // 5.6.0: from Course Manager
         $is_all_coming_soon = $this->is_week_coming_soon($week_progress);
-        $expanded           = $week_num === 1;
 
         $w_completed = $w_total = 0;
         foreach ($week_progress as $activity) {

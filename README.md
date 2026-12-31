@@ -22,7 +22,7 @@ A WordPress plugin that provides parents with a dashboard to view their linked s
 
 ## Features
 
-### Current Features (Week 1)
+### Current Features
 
 - **Student Overview**: Shows linked student name, year group, school, and avatar
 - **Progress Tracking**: Overall completion percentage displayed as progress ring
@@ -33,10 +33,7 @@ A WordPress plugin that provides parents with a dashboard to view their linked s
 
 ### Extensibility
 
-The plugin is designed to easily add:
-- **Super Strengths** activity (Week 1) - placeholder ready
-- **Week 2 & 3** activities - structure in place
-- Additional activity types
+Weeks and activities come from Course Manager's Task Order, so the course can be any length. New activity types need a status method and a results renderer (below).
 
 ## Architecture
 
@@ -56,23 +53,9 @@ mfsd-parent-portal/
 
 ## Adding New Activities
 
-### 1. Register the activity in the data class
+### 1. Register the activity
 
-In `class-parent-portal-data.php`, add to the `$activities` array:
-
-```php
-private $activities = [
-    1 => [
-        // ... existing activities ...
-        'super_strengths' => [
-            'name' => 'Super Strengths',
-            'icon' => '💪',
-            'description' => 'Discovering personal strengths',
-            'coming_soon' => false  // Set to false when ready
-        ]
-    ]
-];
-```
+Activities come from Course Manager's Task Order: add the task there (week, order, active). The Portal shows it in its week automatically. For its own name, icon, description and link, add an entry keyed by the task slug to `get_metadata()` in `class-parent-portal-data.php`; without one it shows the Task Order's display name and a 📋 icon.
 
 ### 2. Create the status method
 
@@ -105,24 +88,9 @@ private function render_super_strengths_results($activity) {
 
 ## Adding New Weeks
 
-In `class-parent-portal-data.php`, extend the `$activities` array:
+Add the week's tasks in Course Manager → Task Order and set the course length there. No code change is needed.
 
-```php
-private $activities = [
-    1 => [ /* Week 1 activities */ ],
-    2 => [
-        'dream_jobs' => [
-            'name' => 'Dream Jobs',
-            'icon' => '🌟',
-            'description' => 'Exploring ideal careers'
-        ],
-        // ... more activities
-    ],
-    3 => [ /* Week 3 activities */ ]
-];
-```
-
-Update `$week_names` in `render_week_section()` if needed.
+Week titles come from Course Manager → Task Order (one title per week); a week without a title shows as "Week N". The number of weeks shown is the course length set in Course Manager.
 
 ## User Meta Fields
 
