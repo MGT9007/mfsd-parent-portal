@@ -13,7 +13,7 @@ class MFSD_Parent_Portal_Data {
     // Display metadata keyed by exact task_slug from wp_mfsd_task_order.
     // week/task_no ordering now comes from the DB — only icon/name/url/description live here.
     private function get_metadata(): array {
-        return [
+        $meta = [
             'solution_lens' => [
                 'name'        => 'The Solution Lens',
                 'icon'        => '🔍',
@@ -102,6 +102,13 @@ class MFSD_Parent_Portal_Data {
             ],
             // Add new task slugs here as new tasks are built
         ];
+        // 5.4.0 (#27 spec section 6): the Task Order's page addresses win; the URLs above are only fallbacks.
+        if (function_exists('mfsd_get_task_page_urls')) {
+            foreach (mfsd_get_task_page_urls() as $slug => $url) {
+                if (isset($meta[$slug])) $meta[$slug]['url'] = $url;
+            }
+        }
+        return $meta;
     }
 
     public function __construct() {
